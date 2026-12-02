@@ -22,6 +22,28 @@ test('User validates account roles and rejects malformed email addresses', async
   });
 });
 
+test('private resume metadata validates size and keeps the storage key excluded by default', async () => {
+  assert.equal(User.schema.path('resumeFile.storageKey').options.select, false);
+
+  const user = new User({
+    name: 'Jordan Lee',
+    email: 'jordan@example.test',
+    password: 'valid-password',
+    resumeFile: {
+      storageKey: '../../public/resume.pdf',
+      filename: 'resume.pdf',
+      mimeType: 'application/pdf',
+      size: 5 * 1024 * 1024 + 1,
+    },
+  });
+
+  await assert.rejects(user.validate(), (error) => {
+    assert.ok(error.errors['resumeFile.storageKey']);
+    assert.ok(error.errors['resumeFile.size']);
+    return true;
+  });
+});
+
 test('Job requires its core fields and a supported job type', async () => {
   const job = new Job({
     title: 'Frontend Engineer',

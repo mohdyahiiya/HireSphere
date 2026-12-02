@@ -99,6 +99,8 @@ test('recruiter applications use filtered count and bounded database pagination'
   assert.equal(calls.limit, 10);
   assert.equal(calls.lean, true);
   assert.equal(calls.populate.length, 2);
+  assert.match(calls.populate[0].projection, /resumeFile\.filename/);
+  assert.doesNotMatch(calls.populate[0].projection, /storageKey|\sresume(?:\s|$)/);
   assert.deepEqual(responseBody.applications, syntheticApplications);
   assert.deepEqual(responseBody.pagination, {
     page: 2,

@@ -12,7 +12,6 @@ function serializeUser(user) {
     role: user.role,
     phone: user.phone,
     skills: user.skills,
-    resume: user.resume,
     createdAt: user.createdAt,
   };
 }

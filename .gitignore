@@ -4,6 +4,7 @@ dist/
 .env.*
 !.env.example
 server/node_modules/
+server/private-resumes/
 playwright-report/
 test-results/
 npm-debug.log*

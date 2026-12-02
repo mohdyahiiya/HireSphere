@@ -9,6 +9,7 @@ HireSphere ek full-stack job portal hai jahan candidates jobs search/apply kar s
 - MongoDB-backed job search, location/job-type filters, job details, aur pagination.
 - Recruiter-owned job create, edit, delete; applied jobs delete karne par application history protect hoti hai.
 - Candidate job applications, duplicate-application prevention, status tracking.
+- Candidate-only PDF resume upload, replacement and download in private filesystem storage; recruiter downloads are limited to candidates who applied to their own jobs.
 - Recruiter candidate details dekh sakta hai aur application `Pending`, `Accepted`, `Rejected` update kar sakta hai.
 - Candidate/recruiter dashboard stats aur profile editing.
 - Contact form messages MongoDB mein save hote hain.
@@ -91,6 +92,7 @@ App `HireSphereApp` naam ka alag database use karta hai. Existing `HireSphere` d
 | `CLIENT_URL` | No | Allowed frontend origin; default `http://localhost:5173` |
 | `TRUST_PROXY_HOPS` | No | Trusted reverse-proxy hop count for client IP detection; default `0` |
 | `AUTH_COOKIE_SAME_SITE` | No | `strict` by default; `none` only for cross-site HTTPS deployment |
+| `RESUME_STORAGE_DIR` | No | Private resume directory; defaults to `server/private-resumes` and must not be web-served |
 | `MONGODB_URI` | Yes | MongoDB connection string |
 | `JWT_SECRET` | Yes | Unique secret, minimum 32 characters |
 | `JWT_EXPIRES_IN` | No | JWT duration; default `7d` |
@@ -186,6 +188,19 @@ Sab endpoints ka prefix `/api` hai. Browser login/register ke baad server HttpOn
 
 Job create/update body mein `title`, `company`, `location`, `jobType`, `description` required hain; `salary`, `requirements` aur `skills` optional hain. `requirements` aur `skills` string arrays hain. Applications wali job delete request `409` return karti hai, taaki application records orphan na hon.
 
+### Private resume management
+
+| Method | Path | Access |
+|---|---|---|
+| `GET` | `/profile/resume` | Candidate; safe metadata only |
+| `POST` | `/profile/resume` | Candidate; multipart field `resume`, PDF up to 5 MB; replaces the current resume |
+| `GET` | `/profile/resume/download` | Candidate; streams the candidate's own PDF |
+| `GET` | `/applications/:id/resume` | Recruiter who owns the applied-to job; streams the applicant's current PDF |
+
+Uploads require the existing authenticated session and CSRF protection. The API checks the `.pdf` extension, `application/pdf` MIME type, PDF file signature and EOF marker. Files are stored under opaque generated names in `RESUME_STORAGE_DIR`, outside all public/static directories; API responses expose only the display filename, MIME type, byte size and upload date. Downloads stream through authenticated endpoints with private/no-store headers; no public file URL or filesystem path is returned. Configure persistent private storage and restrictive filesystem permissions for production deployments, and back it up according to your organization's retention policy. The directory must never be mounted as a public web asset.
+
+Existing legacy `User.resume` URL values are left in the database for compatibility but are no longer returned by profile/auth APIs or used for recruiter access. Candidates can upload a PDF to replace the old link with private storage. Profile updates no longer accept external resume URLs.
+
 Job listing `sort` values `recentlyAdded` (default; `createdAt` descending) aur `oldestFirst` (`createdAt` ascending) accept karti hai. Unsupported sort values `400` return karte hain. Search, location, job type aur pagination filters sorting ke saath kaam karte hain.
 
 ### Applications
@@ -217,7 +232,7 @@ Inbox response mein contact name, email, subject (public form ka topic), message
 | `GET` | `/dashboard/candidate` | Candidate |
 | `GET` | `/dashboard/recruiter` | Recruiter |
 | `GET` | `/profile` | Authenticated |
-| `PUT` | `/profile` | Authenticated; `name`, `phone`, `skills`, `resume` |
+| `PUT` | `/profile` | Authenticated; `name`, `phone`, `skills` |
 | `POST` | `/contact` | Public; validated contact details/message |
 
 Resume links ke liye HTTPS required hai. Auth JWT HttpOnly cookie mein rehta hai; browser JavaScript ko JWT access nahi hota. CSRF token aur display-user details `sessionStorage` mein rehte hain, aur logout server endpoint se cookie clear karta hai.

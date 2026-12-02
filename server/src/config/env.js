@@ -1,8 +1,11 @@
 import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import dotenv from 'dotenv';
 
 dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)) });
 
+const serverDirectory = fileURLToPath(new URL('../../', import.meta.url));
+const resumeStorageSetting = process.env.RESUME_STORAGE_DIR || 'private-resumes';
 const port = Number(process.env.PORT || 5000);
 const nodeEnv = process.env.NODE_ENV || 'development';
 const clientUrlValue = process.env.CLIENT_URL || 'http://localhost:5173';
@@ -54,6 +57,7 @@ export const env = {
   clientUrl,
   trustProxyHops,
   authCookieSameSite,
+  resumeStorageDir: resolve(serverDirectory, resumeStorageSetting),
   mongoUri: process.env.MONGODB_URI,
   jwtSecret: process.env.JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',

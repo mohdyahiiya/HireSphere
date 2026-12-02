@@ -1,5 +1,40 @@
 import mongoose from 'mongoose';
 
+const resumeFileSchema = new mongoose.Schema(
+  {
+    storageKey: {
+      type: String,
+      required: true,
+      select: false,
+      match: [/^[0-9a-f-]{36}\.pdf$/, 'Resume storage key is invalid.'],
+    },
+    filename: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: [180, 'Resume filename cannot exceed 180 characters.'],
+    },
+    mimeType: {
+      type: String,
+      enum: ['application/pdf'],
+      default: 'application/pdf',
+      required: true,
+    },
+    size: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 5 * 1024 * 1024,
+    },
+    uploadedAt: {
+      type: Date,
+      default: Date.now,
+      required: true,
+    },
+  },
+  { _id: false },
+);
+
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -43,6 +78,10 @@ const userSchema = new mongoose.Schema(
       type: String,
       trim: true,
       maxlength: [2048, 'Resume link cannot exceed 2048 characters.'],
+    },
+    resumeFile: {
+      type: resumeFileSchema,
+      default: undefined,
     },
   },
   { timestamps: true },

@@ -4,6 +4,7 @@ import {
   applyForJob,
   getMyApplications,
   getRecruiterApplications,
+  downloadApplicantResume,
   updateApplicationStatus,
 } from '../controllers/application.controller.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
@@ -33,6 +34,14 @@ router.post(
 );
 
 router.get('/my', authenticate, requireRole('candidate'), asyncHandler(getMyApplications));
+router.get(
+  '/:id/resume',
+  authenticate,
+  requireRole('recruiter'),
+  param('id').isMongoId().withMessage('Application ID is invalid.'),
+  requestValidation,
+  asyncHandler(downloadApplicantResume),
+);
 
 router.get(
   '/recruiter',

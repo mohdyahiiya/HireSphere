@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../lib/api.js';
+import { downloadBlob } from '../lib/download.js';
 import { clearSession, getSession } from '../lib/session.js';
 
 function RecruiterRoute() {
@@ -218,6 +219,7 @@ export function RecruiterApplications() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [updatingApplicationId, setUpdatingApplicationId] = useState('');
+  const [downloadingResumeId, setDownloadingResumeId] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -272,6 +274,19 @@ export function RecruiterApplications() {
     }
   }
 
+  async function downloadApplicantResume(applicationId, filename) {
+    setError('');
+    setDownloadingResumeId(applicationId);
+    try {
+      const { data } = await api.get(`/applications/${applicationId}/resume`, { responseType: 'blob', timeout: 30000 });
+      downloadBlob(data, filename);
+    } catch {
+      setError('Candidate resume download nahi ho paya. Please try again.');
+    } finally {
+      setDownloadingResumeId('');
+    }
+  }
+
   return (
     <section>
       <div className="dashboard-heading"><div><p className="eyebrow">MEET YOUR NEXT TEAMMATE</p><h1>Applications</h1><p>Review candidates and keep every decision up to date.</p></div><label className="application-filter">Status<select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); changePage(1); }}><option value="">All statuses</option><option>Pending</option><option>Accepted</option><option>Rejected</option></select></label></div>
@@ -296,7 +311,9 @@ export function RecruiterApplications() {
               <div className="candidate-details">
                 {application.candidate?.phone && <span>☎ {application.candidate.phone}</span>}
                 {application.candidate?.skills?.length > 0 && <span>Skills: {application.candidate.skills.join(', ')}</span>}
-                {application.candidate?.resume && <a href={application.candidate.resume} target="_blank" rel="noreferrer">View resume ↗</a>}
+                {application.candidate?.resumeFile?.filename
+                  ? <button className="resume-download-link" type="button" disabled={Boolean(downloadingResumeId)} onClick={() => downloadApplicantResume(application._id, application.candidate.resumeFile.filename)}>{downloadingResumeId === application._id ? 'Downloading resume…' : `Download ${application.candidate.resumeFile.filename}`}</button>
+                  : <span>No resume uploaded</span>}
               </div>
               <div className="application-filter">
                 <label htmlFor={`application-status-${application._id}`}>Update status</label>

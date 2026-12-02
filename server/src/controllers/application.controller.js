@@ -1,5 +1,7 @@
 import Application from '../models/Application.js';
 import Job from '../models/Job.js';
+import User from '../models/User.js';
+import { downloadResumeForApplication } from '../services/resumeAccess.js';
 
 export async function applyForJob(req, res, next) {
   const job = await Job.findById(req.body.jobId);
@@ -45,7 +47,7 @@ export async function getRecruiterApplications(req, res) {
 
   const [applications, total] = await Promise.all([
     Application.find(filter)
-      .populate('candidate', 'name email phone skills resume')
+      .populate('candidate', 'name email phone skills resumeFile.filename resumeFile.mimeType resumeFile.size resumeFile.uploadedAt')
       .populate('job', 'title company location jobType salary')
       .sort({ appliedAt: -1 })
       .skip((page - 1) * limit)
@@ -66,13 +68,20 @@ export async function getRecruiterApplications(req, res) {
   });
 }
 
+export async function downloadApplicantResume(req, res) {
+  return downloadResumeForApplication(req, res, {
+    Application,
+    User,
+  });
+}
+
 export async function updateApplicationStatus(req, res) {
   const application = await Application.findOneAndUpdate(
     { _id: req.params.id, recruiter: req.user._id },
     { status: req.body.status },
     { new: true, runValidators: true },
   )
-    .populate('candidate', 'name email phone skills resume')
+    .populate('candidate', 'name email phone skills resumeFile.filename resumeFile.mimeType resumeFile.size resumeFile.uploadedAt')
     .populate('job', 'title company location jobType salary');
 
   if (!application) {

@@ -1,15 +1,32 @@
 import { Router } from 'express';
 import { body } from 'express-validator';
-import { getProfile, updateProfile } from '../controllers/profile.controller.js';
-import { authenticate } from '../middleware/auth.js';
+import {
+  downloadMyResume,
+  getMyResume,
+  getProfile,
+  replaceMyResume,
+  updateProfile,
+} from '../controllers/profile.controller.js';
+import { authenticate, requireRole } from '../middleware/auth.js';
 import asyncHandler from '../middleware/asyncHandler.js';
 import { requireCsrf } from '../middleware/csrf.js';
+import { handleResumeUpload } from '../middleware/resumeUpload.js';
 import requestValidation, { validateBodyFields } from '../middleware/requestValidation.js';
 
 const router = Router();
-const profileFields = ['name', 'phone', 'skills', 'resume'];
+const profileFields = ['name', 'phone', 'skills'];
 
 router.get('/', authenticate, asyncHandler(getProfile));
+router.get('/resume', authenticate, requireRole('candidate'), asyncHandler(getMyResume));
+router.get('/resume/download', authenticate, requireRole('candidate'), asyncHandler(downloadMyResume));
+router.post(
+  '/resume',
+  authenticate,
+  requireRole('candidate'),
+  requireCsrf,
+  handleResumeUpload,
+  asyncHandler(replaceMyResume),
+);
 
 router.put(
   '/',
@@ -20,22 +37,6 @@ router.put(
   body('phone').optional().isString().trim().isLength({ max: 30 }).withMessage('Phone number must be at most 30 characters.'),
   body('skills').optional().isArray({ max: 30 }).withMessage('Skills must be a list of up to 30 items.'),
   body('skills.*').isString().trim().isLength({ min: 1, max: 60 }).withMessage('Each skill must be between 1 and 60 characters.'),
-  body('resume')
-    .optional()
-    .isString().withMessage('Resume link must be a string.')
-    .bail()
-    .trim()
-    .isLength({ max: 2048 }).withMessage('Resume link must be at most 2048 characters.')
-    .bail()
-    .custom((value) => {
-      if (value === '') return true;
-      try {
-        return new URL(value).protocol === 'https:';
-      } catch {
-        return false;
-      }
-    })
-    .withMessage('Resume link must use HTTPS.'),
   requestValidation,
   asyncHandler(updateProfile),
 );

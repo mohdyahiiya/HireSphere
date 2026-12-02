@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import api from '../lib/api.js';
+import { downloadBlob } from '../lib/download.js';
 import { clearSession, getSession } from '../lib/session.js';
 
 function CandidateRoute() {
@@ -89,7 +90,7 @@ export function CandidateDashboardHome() {
       <div className="dashboard-heading"><div><p className="eyebrow">YOUR CAREER AT A GLANCE</p><h1>Dashboard</h1><p>Keep track of your next move, all in one place.</p></div><Link className="button" to="/jobs">Find a job <span>→</span></Link></div>
       <div className="dashboard-stats">{stats.map((stat) => <article className="dashboard-stat" key={stat.label}><div><span>{stat.label}</span><strong>{stat.value}</strong></div><span className={`stat-icon ${stat.color}`}>{stat.mark}</span></article>)}</div>
       <section className="dashboard-panel"><div className="panel-heading"><div><h2>Recent applications</h2><p>Your latest career moves</p></div><Link to="/candidate/applications">View all <span>→</span></Link></div>{data.recentApplications.length ? <div className="application-list">{data.recentApplications.map((application) => <ApplicationRow application={application} key={application._id} />)}</div> : <div className="dashboard-empty"><span>↗</span><h3>Your next opportunity is out there</h3><p>Once you apply to a role, you’ll see its progress here.</p><Link className="button button-outline" to="/jobs">Browse open jobs</Link></div>}</section>
-      <section className="dashboard-tip"><span>✦</span><div><strong>Make your profile work for you</strong><p>Add your skills and resume link so recruiters can learn more about you.</p></div><Link to="/candidate/profile">Update profile →</Link></section>
+      <section className="dashboard-tip"><span>✦</span><div><strong>Make your profile work for you</strong><p>Add your skills and a private PDF resume so recruiters can learn more about you.</p></div><Link to="/candidate/profile">Update profile →</Link></section>
     </section>
   );
 }
@@ -135,6 +136,11 @@ export function CandidateProfile() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [selectedResume, setSelectedResume] = useState(null);
+  const [resumeNotice, setResumeNotice] = useState('');
+  const [resumeError, setResumeError] = useState('');
+  const [uploadingResume, setUploadingResume] = useState(false);
+  const [downloadingResume, setDownloadingResume] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -158,7 +164,6 @@ export function CandidateProfile() {
     const payload = {
       name: formData.get('name'),
       phone: formData.get('phone'),
-      resume: formData.get('resume'),
       skills: skills.split(',').map((skill) => skill.trim()).filter(Boolean),
     };
     try {
@@ -173,6 +178,45 @@ export function CandidateProfile() {
     }
   }
 
+  async function uploadResume(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!selectedResume) {
+      setResumeError('Pehle PDF resume select karein.');
+      return;
+    }
+
+    setUploadingResume(true);
+    setResumeNotice('');
+    setResumeError('');
+    const formData = new FormData();
+    formData.append('resume', selectedResume);
+    try {
+      const { data } = await api.post('/profile/resume', formData, { timeout: 30000 });
+      setProfile((current) => ({ ...current, resumeFile: data.resume }));
+      setSelectedResume(null);
+      form.reset();
+      setResumeNotice(data.message);
+    } catch (requestError) {
+      setResumeError(requestError.response?.data?.message || 'Resume upload nahi ho paya. Please try again.');
+    } finally {
+      setUploadingResume(false);
+    }
+  }
+
+  async function downloadResume() {
+    setDownloadingResume(true);
+    setResumeError('');
+    try {
+      const { data } = await api.get('/profile/resume/download', { responseType: 'blob', timeout: 30000 });
+      downloadBlob(data, profile.resumeFile.filename);
+    } catch {
+      setResumeError('Resume download nahi ho paya. Please try again.');
+    } finally {
+      setDownloadingResume(false);
+    }
+  }
+
   if (error && !profile) return <DashboardError message={error} />;
   if (!profile) return <DashboardLoading />;
 
@@ -182,9 +226,24 @@ export function CandidateProfile() {
       <form className="profile-form dashboard-panel" onSubmit={submit}>
         {notice && <p className="form-success" role="status">{notice}</p>}
         {error && <DashboardError message={error} />}
-        <div className="profile-form-grid"><label>Full name<input name="name" defaultValue={profile.name} required minLength="2" maxLength="80" /></label><label>Email address<input value={profile.email} disabled /></label><label>Phone<input name="phone" defaultValue={profile.phone || ''} maxLength="30" placeholder="Add a contact number" /></label><label>Resume link<input name="resume" type="url" defaultValue={profile.resume || ''} maxLength="2048" placeholder="https://..." /></label><label className="profile-skills">Skills <span>Comma-separated list</span><input value={skills} onChange={(event) => setSkills(event.target.value)} placeholder="React, Product design, SQL" /></label></div>
+        <div className="profile-form-grid"><label>Full name<input name="name" defaultValue={profile.name} required minLength="2" maxLength="80" /></label><label>Email address<input value={profile.email} disabled /></label><label>Phone<input name="phone" defaultValue={profile.phone || ''} maxLength="30" placeholder="Add a contact number" /></label><label className="profile-skills">Skills <span>Comma-separated list</span><input value={skills} onChange={(event) => setSkills(event.target.value)} placeholder="React, Product design, SQL" /></label></div>
         <div className="profile-form-footer"><p>Email and account type are managed securely.</p><button className="button" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save profile'} <span>→</span></button></div>
       </form>
+      <section className="resume-management dashboard-panel" aria-labelledby="resume-management-title">
+        <div className="resume-management-heading"><div><h2 id="resume-management-title">Resume management</h2><p>Private PDF only · Maximum size 5 MB</p></div></div>
+        {resumeNotice && <p className="form-success" role="status">{resumeNotice}</p>}
+        {resumeError && <DashboardError message={resumeError} />}
+        <div className="resume-current">
+          <div><strong>{profile.resumeFile?.filename || 'No resume uploaded yet'}</strong>
+            {profile.resumeFile && <span>Uploaded {new Date(profile.resumeFile.uploadedAt).toLocaleDateString()} · {(profile.resumeFile.size / (1024 * 1024)).toFixed(2)} MB</span>}
+          </div>
+          {profile.resumeFile && <button className="button button-outline" type="button" onClick={downloadResume} disabled={downloadingResume}>{downloadingResume ? 'Downloading…' : 'Download resume'}</button>}
+        </div>
+        <form className="resume-upload-form" onSubmit={uploadResume}>
+          <label>Upload or replace PDF resume<input type="file" accept=".pdf,application/pdf" onChange={(event) => setSelectedResume(event.target.files?.[0] || null)} /></label>
+          <button className="button" type="submit" disabled={uploadingResume || !selectedResume}>{uploadingResume ? 'Uploading…' : profile.resumeFile ? 'Replace resume' : 'Upload resume'}</button>
+        </form>
+      </section>
     </section>
   );
 }
